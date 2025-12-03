@@ -1,0 +1,56 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.25'
+      
+      - name: Build Linux
+        run: GOOS=linux GOARCH=amd64 go build -ldflags="-s -w" -trimpath -o autoloadx-linux-amd64 cmd/autoloadx/main.go
+      
+      - name: Build Windows
+        run: GOOS=windows GOARCH=amd64 go build -ldflags="-s -w" -trimpath -o autoloadx-windows-amd64.exe cmd/autoloadx/main.go
+      
+      - name: Build macOS Intel
+        run: GOOS=darwin GOARCH=amd64 go build -ldflags="-s -w" -trimpath -o autoloadx-darwin-amd64 cmd/autoloadx/main.go
+      
+      - name: Build macOS Apple Silicon
+        run: GOOS=darwin GOARCH=arm64 go build -ldflags="-s -w" -trimpath -o autoloadx-darwin-arm64 cmd/autoloadx/main.go
+      
+      - name: Extract version from tag
+        id: version
+        run: echo "VERSION=${GITHUB_REF#refs/tags/}" >> $GITHUB_OUTPUT
+      
+      - name: Extract changelog entry
+        id: changelog
+        run: |
+          VERSION="${{ steps.version.outputs.VERSION }}"
+          # Extract the changelog entry for this version
+          awk "/^## \[$VERSION\]/,/^## \[/" CHANGELOG.md | sed '$d' > release_notes.txt || echo "Release $VERSION" > release_notes.txt
+      
+      - name: Create Draft Release
+        uses: softprops/action-gh-release@v2
+        with:
+          draft: true
+          name: Release ${{ steps.version.outputs.VERSION }}
+          body_path: release_notes.txt
+          files: |
+            autoloadx-linux-amd64
+            autoloadx-windows-amd64.exe
+            autoloadx-darwin-amd64
+            autoloadx-darwin-arm64
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
